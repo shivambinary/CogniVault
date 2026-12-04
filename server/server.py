@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from cognivault.ai.retrieval.retriever import SemanticRetriever
 
+MIN_SIMILARITY_SCORE = 0.30
 
 # Paths
 # --------------------------------------------------
@@ -108,13 +109,13 @@ def health_check():
     }
 
 
+
 @app.post("/api/search", response_model=SearchResponse)
 def search_knowledge_base(request: SearchRequest):
-
     if not request.query.strip():
         raise HTTPException(
             status_code=400,
-            detail="Search query cannot be empty.",
+            detail="Search query cannot be empty."
         )
 
     try:
@@ -122,29 +123,30 @@ def search_knowledge_base(request: SearchRequest):
 
         results = knowledge_retriever.search(
             query=request.query.strip(),
-            top_k=request.top_k,
+            top_k=request.top_k
         )
+
+        # Keep only results above the relevance threshold
+        results = [
+            result for result in results
+            if result["similarity_score"] >= MIN_SIMILARITY_SCORE
+        ]
 
         return SearchResponse(
             query=request.query,
             total_results=len(results),
-            results=results,
+            results=results
         )
 
     except FileNotFoundError as error:
         raise HTTPException(
             status_code=500,
-            detail=f"Knowledge base files are missing: {error}",
+            detail=f"Knowledge base files are missing: {error}"
         )
-
     except ValueError as error:
-        raise HTTPException(
-            status_code=400,
-            detail=str(error),
-        )
-
+        raise HTTPException(status_code=400, detail=str(error))
     except Exception as error:
         raise HTTPException(
             status_code=500,
-            detail=f"Search failed: {error}",
+            detail=f"Search failed: {error}"
         ) from error
